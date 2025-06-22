@@ -1,0 +1,44 @@
+{
+  "name": "ai-filmcrafter",
+  "version": "1.0.0",
+  "description": "AI 影匠 - 您的文字，我們的 AI，轉化為令人驚嘆的影片",
+  "main": "index.js",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "^14.0.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "typescript": "^5.0.0",
+    "@types/node": "^20.0.0",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "tailwindcss": "^3.3.0",
+    "autoprefixer": "^10.4.0",
+    "postcss": "^8.4.0",
+    "framer-motion": "^10.16.0",
+    "lucide-react": "^0.292.0",
+    "react-dropzone": "^14.2.0",
+    "react-player": "^2.13.0",
+    "zustand": "^4.4.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.0.0",
+    "eslint-config-next": "^14.0.0"
+  },
+  "keywords": [
+    "ai",
+    "video",
+    "generation",
+    "text-to-video",
+    "react",
+    "nextjs"
+  ],
+  "author": "AI 影匠團隊",
+  "license": "MIT"
+}
