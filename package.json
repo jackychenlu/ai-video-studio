@@ -1,18 +1,18 @@
 {
-  "name": "ai-filmcrafter",
+  "name": "ai-video-studio",
   "version": "1.0.0",
   "description": "AI 影匠 - 您的文字，我們的 AI，轉化為令人驚嘆的影片",
   "main": "index.js",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "lint": "next lint"
   },
   "dependencies": {
-    "next": "^14.0.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "next": "14.2.35",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "typescript": "^5.0.0",
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",
@@ -20,16 +20,16 @@
     "tailwindcss": "^3.3.0",
     "autoprefixer": "^10.4.0",
     "postcss": "^8.4.0",
-    "framer-motion": "^10.16.0",
-    "lucide-react": "^0.292.0",
+    "framer-motion": "^11.18.2",
+    "lucide-react": "^0.544.0",
     "react-dropzone": "^14.2.0",
     "react-player": "^2.13.0",
-    "zustand": "^4.4.0",
-    "axios": "^1.6.0"
+    "zustand": "^5.0.8",
+    "axios": "^1.12.2"
   },
   "devDependencies": {
-    "eslint": "^8.0.0",
-    "eslint-config-next": "^14.0.0"
+    "eslint": "^8.57.1",
+    "eslint-config-next": "14.2.35"
   },
   "keywords": [
     "ai",
@@ -40,5 +40,9 @@
     "nextjs"
   ],
   "author": "AI 影匠團隊",
-  "license": "MIT"
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=18.17"
+  }
 }

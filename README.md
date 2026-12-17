@@ -1,4 +1,12 @@
-# AI 影匠 - AI 影片生成網頁
+# ai-video-studio（AI 影匠）
+
+> 狀態：**休眠中的原型**（2025-06 後未持續開發）。目前是 Next.js 前端介面原型，尚未整合真實 AI 影片生成 API；請勿當成可上線服務。
+>
+> English summary: A dormant Next.js/React prototype UI for text-to-video generation (styles, camera controls, preview, project library). No real generation API is wired up yet. Dev/start bind to 127.0.0.1 by default.
+
+快速開始：`npm install && npm run dev`（綁 127.0.0.1:3000）。密鑰放 `.env.local`（範本 `.env.example`），不要 commit。授權 MIT，見 LICENSE；安全注意見 SECURITY.md。
+
+---
 
 一個基於 Next.js 和 React 的現代化 AI 影片生成平台，提供直觀的使用者介面和強大的影片生成功能。
 
