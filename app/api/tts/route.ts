@@ -5,9 +5,13 @@ const TTS_API_URL = process.env.TTS_API_URL || 'https://api.elevenlabs.io/v1/tex
 const TTS_API_KEY = process.env.TTS_API_KEY
 
 export async function POST(request: NextRequest) {
+    // 在 try 外宣告，catch 回退到模擬模式時才拿得到
+    let text = ''
+    let voice = ''
+    let tone = ''
     try {
         const body = await request.json()
-        const { text, voice, tone } = body
+        ;({ text, voice, tone } = body)
 
         if (!text) {
             return NextResponse.json(
