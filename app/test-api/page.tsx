@@ -40,7 +40,7 @@ export default function TestAPIPage() {
       console.log('API 測試結果:', data)
     } catch (error) {
       console.error('API 測試錯誤:', error)
-      setResult({ error: error.message })
+      setResult({ error: error instanceof Error ? error.message : String(error) })
     } finally {
       setLoading(false)
     }
