@@ -67,6 +67,12 @@ test('平移時畫面不會露出邊緣', () => {
     }
 })
 
+test('每種鏡頭運動的效果都不一樣', () => {
+    const moves = ['static', 'pan-left', 'pan-right', 'zoom-in', 'zoom-out', 'close-up', 'wide-angle']
+        .map((cameraMovement) => JSON.stringify([0, 1].map((p) => cameraAt({ cameraMovement, composition: 'medium-shot' }, p))))
+    assert.equal(new Set(moves).size, moves.length)
+})
+
 test('每種風格與氛圍都有有效的顏色', () => {
     for (const visualStyle of ['cartoon', 'realistic', 'oil-painting', 'ink-wash', '3d-animation', 'futuristic', 'vintage']) {
         for (const colorMood of ['bright', 'warm', 'vibrant', 'soft', 'dark']) {

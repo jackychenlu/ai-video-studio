@@ -120,6 +120,8 @@ export function cameraAt(settings: Pick<VideoSettings, 'cameraMovement' | 'compo
         case 'pan-right': return { scale: zoom * 1.12, x: -0.05 + 0.1 * p, y: 0 }
         case 'zoom-in': return { scale: zoom * (1 + 0.2 * p), x: 0, y: 0 }
         case 'zoom-out': return { scale: zoom * (1.2 - 0.2 * p), x: 0, y: 0 }
+        // 廣角：不管構圖怎麼選，都慢慢退到看得見整個場景
+        case 'wide-angle': return { scale: 1.1 - 0.1 * p, x: 0, y: 0 }
         case 'close-up': return { scale: zoom * 1.35, x: 0, y: -0.04 * p }
         default: return { scale: zoom, x: 0, y: 0 }
     }
