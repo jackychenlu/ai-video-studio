@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import Header from '@/components/Header'
 import VideoGenerator from '@/components/VideoGenerator'
@@ -11,12 +12,19 @@ export default function Home() {
   const {
     projects,
     selectedProject,
-    isGenerating,
+    progress,
+    error,
     currentStep,
+    loadLibrary,
     selectProject,
     deleteProject,
-    setCurrentStep
+    setCurrentStep,
+    reuseProject,
+    useExample: applyExample,
+    cancelGeneration
   } = useVideoStore()
+
+  useEffect(() => { loadLibrary() }, [loadLibrary])
 
   return (
     <div className="min-h-screen">
@@ -54,6 +62,12 @@ export default function Home() {
           </div>
         </div>
 
+        {error && (
+          <div role="alert" className="mb-6 p-4 rounded-lg border border-red-200 bg-red-50 text-red-700">
+            {error}
+          </div>
+        )}
+
         {/* 主要內容區域 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* 左側：影片生成器 */}
@@ -83,12 +97,27 @@ export default function Home() {
                       </svg>
                     </div>
                   </div>
-                  <h3 className="text-xl font-semibold mb-2">AI 正在生成您的影片</h3>
-                  <p className="text-gray-600 mb-4">這可能需要幾分鐘時間，請耐心等待...</p>
-                  <div className="w-full bg-gray-200 rounded-full h-2">
-                    <div className="bg-primary-600 h-2 rounded-full animate-pulse" style={{ width: '60%' }}></div>
+                  <h3 className="text-xl font-semibold mb-2">正在製作您的影片</h3>
+                  <p className="text-gray-600 mb-4">
+                    {progress === null
+                      ? '準備中，請稍候...'
+                      : '影片在你的瀏覽器裡製作，速度看電腦效能，請不要關掉這個分頁。'}
+                  </p>
+                  <div
+                    role="progressbar"
+                    aria-label="製作進度"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress ?? undefined}
+                    className="w-full bg-gray-200 rounded-full h-2"
+                  >
+                    <div
+                      className={`bg-primary-600 h-2 rounded-full ${progress === null ? 'animate-pulse w-1/3' : ''}`}
+                      style={progress === null ? undefined : { width: `${progress}%` }}
+                    ></div>
                   </div>
-                  <p className="text-sm text-gray-500 mt-2">預計剩餘時間：2-3 分鐘</p>
+                  {progress !== null && <p className="text-sm text-gray-500 mt-2">{progress}%</p>}
+                  <button onClick={cancelGeneration} className="btn-secondary mt-4">取消</button>
                 </div>
               </motion.div>
             )}
@@ -99,13 +128,11 @@ export default function Home() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
               >
-                <VideoPreview 
+                <VideoPreview
+                  key={selectedProject.id}
                   video={selectedProject}
-                  onEdit={(editedVideo) => {
-                    // 更新專案
-                    useVideoStore.getState().updateProject(editedVideo.id, editedVideo)
-                  }}
-                  onDownload={() => setCurrentStep(4)}
+                  onReuse={() => reuseProject(selectedProject)}
+                  onDownloaded={() => setCurrentStep(4)}
                 />
               </motion.div>
             )}
@@ -165,7 +192,15 @@ export default function Home() {
                     tags: ['動作', '武術', '雨夜']
                   }
                 ].map((example, index) => (
-                  <div key={index} className="p-4 border border-gray-200 rounded-lg hover:border-primary-300 transition-colors cursor-pointer">
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => {
+                      applyExample(example.description)
+                      window.scrollTo({ top: 0, behavior: 'smooth' })
+                    }}
+                    className="p-4 text-left border border-gray-200 rounded-lg hover:border-primary-300 transition-colors cursor-pointer"
+                  >
                     <h4 className="font-medium mb-2">{example.title}</h4>
                     <p className="text-sm text-gray-600 mb-3">{example.description}</p>
                     <div className="flex flex-wrap gap-1">
@@ -175,7 +210,7 @@ export default function Home() {
                         </span>
                       ))}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>

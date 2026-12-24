@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import { motion } from 'framer-motion'
 import { 
   Play, 
   Pause, 
@@ -9,32 +8,26 @@ import {
   VolumeX, 
   Download, 
   Share2, 
-  Edit3, 
-  Scissors,
-  Palette,
-  Music,
   Maximize,
   RotateCcw
 } from 'lucide-react'
-import { VideoProject, VideoEditOptions } from '@/types/video'
+import { VideoProject } from '@/types/video'
+import { downloadVideo, shareVideo } from '@/lib/download'
 
 interface VideoPreviewProps {
   video: VideoProject
-  onEdit: (editedVideo: VideoProject) => void
-  onDownload: () => void
+  onReuse: () => void
+  onDownloaded: () => void
 }
 
-export default function VideoPreview({ video, onEdit, onDownload }: VideoPreviewProps) {
+export default function VideoPreview({ video, onReuse, onDownloaded }: VideoPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
-  const [duration, setDuration] = useState(30)
-  const [showEditPanel, setShowEditPanel] = useState(false)
-  const [editOptions, setEditOptions] = useState<VideoEditOptions>({
-    audio: { volume: 100 },
-    filters: { type: 'cinematic', intensity: 50 }
-  })
+  const [duration, setDuration] = useState(video.duration ?? video.settings.duration)
+  const [isBusy, setIsBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
 
   const handlePlayPause = () => {
     if (videoRef.current) {
@@ -69,7 +62,7 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
   }
 
   const handleVideoLoadedMetadata = () => {
-    if (videoRef.current) {
+    if (videoRef.current && Number.isFinite(videoRef.current.duration)) {
       setDuration(videoRef.current.duration)
     }
   }
@@ -85,39 +78,26 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
     return `${mins}:${secs.toString().padStart(2, '0')}`
   }
 
-  const handleShare = () => {
-    // 實現分享功能
-    navigator.share?.({
-      title: video.name,
-      text: video.description,
-      url: window.location.href
-    }).catch(() => {
-      // 降級處理
-      navigator.clipboard.writeText(window.location.href)
-      alert('連結已複製到剪貼簿')
-    })
-  }
-
-  const handleDownload = async () => {
-    if (!video.videoUrl) return
+  const run = async (action: () => Promise<void>) => {
+    setIsBusy(true)
+    setMessage(null)
     try {
-      const response = await fetch(video.videoUrl)
-      if (!response.ok) throw new Error('無法下載影片')
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = video.name ? `${video.name}.mp4` : 'video.mp4'
-      document.body.appendChild(a)
-      a.click()
-      setTimeout(() => {
-        window.URL.revokeObjectURL(url)
-        document.body.removeChild(a)
-      }, 100)
-    } catch (e) {
-      alert('下載失敗，請稍後再試')
+      await action()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '發生錯誤，請稍後再試')
+    } finally {
+      setIsBusy(false)
     }
   }
+
+  const handleDownload = () => run(async () => {
+    await downloadVideo(video)
+    onDownloaded()
+  })
+
+  const handleFullscreen = () => run(async () => {
+    await videoRef.current?.requestFullscreen()
+  })
 
   return (
     <div className="space-y-6">
@@ -130,7 +110,7 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
               <video
                 ref={videoRef}
                 src={video.videoUrl}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
                 onLoadedMetadata={handleVideoLoadedMetadata}
                 onTimeUpdate={handleVideoTimeUpdate}
                 onEnded={handleVideoEnded}
@@ -144,8 +124,8 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
                 <div className="w-16 h-16 bg-primary-600 rounded-full mx-auto mb-4 flex items-center justify-center">
                   <Play className="w-8 h-8" />
                 </div>
-                <p className="text-lg font-medium">影片生成中...</p>
-                <p className="text-sm text-gray-300">請稍候，AI 正在處理您的影片</p>
+                <p className="text-lg font-medium">這個專案沒有影片</p>
+                <p className="text-sm text-gray-300">可以用同一組設定重做一次</p>
               </div>
             )}
           </div>
@@ -166,6 +146,8 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
                     type="range"
                     min="0"
                     max={duration}
+                    step="0.1"
+                    aria-label="播放位置"
                     value={currentTime}
                     onChange={handleTimeUpdate}
                     className="w-full h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer slider"
@@ -183,7 +165,7 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
                   {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
                 </button>
 
-                <button className="text-white hover:text-primary-400 transition-colors">
+                <button onClick={handleFullscreen} aria-label="全螢幕" className="text-white hover:text-primary-400 transition-colors">
                   <Maximize className="w-5 h-5" />
                 </button>
               </div>
@@ -211,19 +193,24 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
               <span>時長: {video.settings.duration}秒</span>
               <span className="mx-2">•</span>
               <span>風格: {video.settings.visualStyle}</span>
+              {video.fileSize && <>
+                <span className="mx-2">•</span>
+                <span>{(video.fileSize / 1024 / 1024).toFixed(1)} MB</span>
+              </>}
             </div>
 
             <div className="flex space-x-2">
               <button
-                onClick={() => setShowEditPanel(!showEditPanel)}
+                onClick={onReuse}
                 className="btn-secondary flex items-center space-x-2"
               >
-                <Edit3 className="w-4 h-4" />
-                <span>編輯</span>
+                <RotateCcw className="w-4 h-4" />
+                <span>修改後重做</span>
               </button>
               
               <button
-                onClick={handleShare}
+                onClick={() => run(() => shareVideo(video))}
+                disabled={isBusy || !video.videoUrl}
                 className="btn-secondary flex items-center space-x-2"
               >
                 <Share2 className="w-4 h-4" />
@@ -232,6 +219,7 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
               
               <button
                 onClick={handleDownload}
+                disabled={isBusy || !video.videoUrl}
                 className="btn-primary flex items-center space-x-2"
               >
                 <Download className="w-4 h-4" />
@@ -242,114 +230,8 @@ export default function VideoPreview({ video, onEdit, onDownload }: VideoPreview
         </div>
       </div>
 
-      {/* 編輯面板 */}
-      {showEditPanel && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
-          className="card"
-        >
-          <h3 className="text-lg font-semibold mb-4">影片編輯</h3>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* 剪輯 */}
-            <div>
-              <div className="flex items-center space-x-2 mb-3">
-                <Scissors className="w-5 h-5 text-primary-600" />
-                <h4 className="font-medium">剪輯</h4>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-sm text-gray-600 mb-1">開始時間</label>
-                  <input
-                    type="range"
-                    min="0"
-                    max={duration}
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm text-gray-600 mb-1">結束時間</label>
-                  <input
-                    type="range"
-                    min="0"
-                    max={duration}
-                    className="w-full"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 濾鏡 */}
-            <div>
-              <div className="flex items-center space-x-2 mb-3">
-                <Palette className="w-5 h-5 text-primary-600" />
-                <h4 className="font-medium">濾鏡</h4>
-              </div>
-              <div className="space-y-3">
-                <select className="input-field">
-                  <option value="none">無濾鏡</option>
-                  <option value="vintage">復古</option>
-                  <option value="cinematic">電影感</option>
-                  <option value="soft-focus">柔焦</option>
-                  <option value="black-white">黑白</option>
-                </select>
-                <div>
-                  <label className="block text-sm text-gray-600 mb-1">強度</label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={editOptions.filters?.intensity || 50}
-                    onChange={(e) => setEditOptions(prev => ({
-                      ...prev,
-                      filters: { ...prev.filters!, intensity: parseInt(e.target.value) }
-                    }))}
-                    className="w-full"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 音效 */}
-            <div>
-              <div className="flex items-center space-x-2 mb-3">
-                <Music className="w-5 h-5 text-primary-600" />
-                <h4 className="font-medium">音效</h4>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-sm text-gray-600 mb-1">音量</label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={editOptions.audio?.volume || 100}
-                    onChange={(e) => setEditOptions(prev => ({
-                      ...prev,
-                      audio: { ...prev.audio!, volume: parseInt(e.target.value) }
-                    }))}
-                    className="w-full"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button className="btn-secondary text-sm py-1">淡入</button>
-                  <button className="btn-secondary text-sm py-1">淡出</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 編輯操作按鈕 */}
-          <div className="flex justify-end space-x-3 mt-6 pt-4 border-t border-gray-200">
-            <button className="btn-secondary flex items-center space-x-2">
-              <RotateCcw className="w-4 h-4" />
-              <span>重置</span>
-            </button>
-            <button className="btn-primary">套用編輯</button>
-          </div>
-        </motion.div>
+      {message && (
+        <div role="alert" className="p-4 rounded-lg border border-red-200 bg-red-50 text-red-700">{message}</div>
       )}
 
       {/* 版本選擇 */}

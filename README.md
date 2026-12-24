@@ -1,14 +1,27 @@
 # ai-video-studio（AI 影匠）
 
-> 狀態：**休眠中的原型**（2025-06 後未持續開發）。目前是 Next.js 前端介面原型，尚未整合真實 AI 影片生成 API；請勿當成可上線服務。
+> 狀態：**原型**。沒有設定 AI 影片服務時，會在瀏覽器裡把文字做成**動態分鏡影片**（場景動畫、字幕、合成配樂），可以下載；這不是 AI 生成的畫面。尚未接過真的 AI 影片服務，請勿當成可上線服務。
 >
-> English summary: A dormant Next.js/React prototype UI for text-to-video generation (styles, camera controls, preview, project library). No real generation API is wired up yet. Dev/start bind to 127.0.0.1 by default.
+> English summary: A Next.js/React prototype for text-to-video. Without an API key it renders a real, downloadable storyboard video in the browser (animated scenes or your own images, captions, synthesized music) using WebCodecs. No AI generation service has been verified yet. Dev/start bind to 127.0.0.1 by default.
 
 快速開始：`npm install && npm run dev`（綁 127.0.0.1:3000）。密鑰放 `.env.local`（範本 `.env.example`），不要 commit。授權 MIT，見 LICENSE；安全注意見 SECURITY.md。
 
 ---
 
 一個基於 Next.js 和 React 的現代化 AI 影片生成平台，提供直觀的使用者介面和強大的影片生成功能。
+
+## 在瀏覽器裡製作影片
+
+不需要任何 API key。描述裡的每句話會變成一個場景，依設定的時長分配時間：
+
+- **畫面**：依視覺風格與色彩氛圍畫出動態背景；上傳圖片的話就依序用圖片當背景。鏡頭運動與構圖設定都有作用。
+- **聲音**：內建配樂是程式合成的，沒有授權問題；也可以上傳自己的音訊。沒有語音旁白，旁白文字會改當字幕。
+- **輸出**：30 fps 的 WebM（VP9／Opus），比例與解析度照設定。
+- **影片庫**：存在這個瀏覽器裡，重新整理後還在，可以下載、分享、刪除，或用同一組設定修改後重做。上傳的圖片和音訊不會保存。
+
+需要新版的 Chrome、Edge 或 Firefox。設定 `AI_VIDEO_API_KEY` 與 `AI_VIDEO_API_URL` 後會改呼叫外部服務；服務失敗時會直接顯示錯誤，不會拿範例影片充數。
+
+測試：`node --test "tests/*.test.mjs"`（Node 22.18 以上）。
 
 ## 🎬 功能特色
 

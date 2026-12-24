@@ -1,126 +1,84 @@
 import { create } from 'zustand'
 import { VideoProject, VideoSettings } from '@/types/video'
+import { projectName } from '@/lib/storyboard'
+import { RenderCancelled, renderLocalVideo } from '@/lib/localRenderer'
+import { loadProjects, removeProject, saveProject } from '@/lib/projectDb'
+
+interface Draft {
+  description: string
+  keywords: string[]
+  settings?: VideoSettings
+}
 
 interface VideoStore {
   // 狀態
   projects: VideoProject[]
   selectedProject: VideoProject | null
   isGenerating: boolean
+  progress: number | null // 0-100；null 表示不知道進度（外部服務）
+  error: string | null
   currentStep: number
+  draft: Draft | null // 要帶回表單的內容
 
   // 操作
-  addProject: (project: VideoProject) => void
+  loadLibrary: () => Promise<void>
   updateProject: (id: string, updates: Partial<VideoProject>) => void
   deleteProject: (id: string) => void
-  selectProject: (project: VideoProject | null) => void
-  setGenerating: (generating: boolean) => void
+  selectProject: (project: VideoProject) => void
   setCurrentStep: (step: number) => void
+  useExample: (description: string) => void
+  reuseProject: (project: VideoProject) => void
 
   // 生成新專案
-  generateProject: (description: string, settings: VideoSettings) => Promise<void>
+  generateProject: (description: string, settings: VideoSettings, keywords: string[]) => Promise<void>
+  cancelGeneration: () => void
 }
 
-// 輪詢任務狀態的函數
-async function pollJobStatus(jobId: string, projectId: string, updateProject: (id: string, updates: Partial<VideoProject>) => void) {
-  const maxAttempts = 60 // 最多輪詢 60 次（5分鐘）
-  let attempts = 0
+type RemoteResult = Pick<VideoProject, 'videoUrl' | 'thumbnailUrl' | 'duration' | 'fileSize'>
 
-  const poll = async (): Promise<void> => {
-    try {
-      const response = await fetch(`/api/generate?id=${jobId}`)
-      if (!response.ok) {
-        throw new Error(`狀態檢查錯誤: ${response.status}`)
-      }
+const POLL_INTERVAL = 5000
+const MAX_POLLS = 60 // 最多輪詢 5 分鐘
 
-      const result = await response.json()
-      console.log(`輪詢狀態 (${attempts + 1}/${maxAttempts}):`, result)
+let controller: AbortController | null = null
 
-      if (result.status === 'completed') {
-        // 任務完成
-        const completedProject: Partial<VideoProject> = {
-          status: 'completed',
-          videoUrl: result.output?.video_url,
-          thumbnailUrl: result.output?.thumbnail_url,
-          duration: result.output?.duration,
-          fileSize: result.output?.file_size,
-          updatedAt: new Date()
-        }
+async function generationMode(signal: AbortSignal): Promise<'api' | 'local'> {
+  const response = await fetch('/api/generate', { signal })
+  if (!response.ok) throw new Error(`伺服器錯誤: ${response.status}`)
+  return (await response.json()).mode
+}
 
-        updateProject(projectId, completedProject)
+async function generateRemotely(description: string, settings: VideoSettings, signal: AbortSignal): Promise<RemoteResult> {
+  const response = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description, settings }),
+    signal,
+  })
+  let result = await response.json()
+  if (!response.ok) throw new Error(result.error || `API 錯誤: ${response.status}`)
 
-        // 更新全局狀態
-        const store = useVideoStore.getState()
-        store.setGenerating(false)
-        store.setCurrentStep(3)
-
-        console.log('影片生成完成！')
-        return
-      } else if (result.status === 'failed') {
-        // 任務失敗
-        updateProject(projectId, {
-          status: 'failed',
-          updatedAt: new Date()
-        })
-
-        const store = useVideoStore.getState()
-        store.setGenerating(false)
-        store.setCurrentStep(1)
-
-        console.error('影片生成失敗:', result.error)
-        alert('影片生成失敗，請重試')
-        return
-      } else if (result.status === 'processing') {
-        // 更新進度
-        updateProject(projectId, {
-          status: 'generating',
-          // 可以添加進度信息
-        })
-
-        attempts++
-        if (attempts >= maxAttempts) {
-          // 超時
-          updateProject(projectId, {
-            status: 'failed',
-            updatedAt: new Date()
-          })
-
-          const store = useVideoStore.getState()
-          store.setGenerating(false)
-          store.setCurrentStep(1)
-
-          console.error('影片生成超時')
-          alert('影片生成超時，請重試')
-          return
-        }
-
-        // 繼續輪詢
-        setTimeout(poll, 5000) // 每 5 秒檢查一次
-      }
-    } catch (error) {
-      console.error('輪詢錯誤:', error)
-      attempts++
-
-      if (attempts >= maxAttempts) {
-        updateProject(projectId, {
-          status: 'failed',
-          updatedAt: new Date()
-        })
-
-        const store = useVideoStore.getState()
-        store.setGenerating(false)
-        store.setCurrentStep(1)
-
-        alert('影片生成失敗，請重試')
-        return
-      }
-
-      // 繼續輪詢
-      setTimeout(poll, 5000)
-    }
+  for (let i = 0; result.status === 'processing' && i < MAX_POLLS; i++) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL))
+    const poll = await fetch(`/api/generate?id=${encodeURIComponent(result.id)}`, { signal })
+    if (!poll.ok) throw new Error(`狀態檢查錯誤: ${poll.status}`)
+    result = await poll.json()
   }
+  if (result.status !== 'completed') throw new Error(result.error || '影片生成失敗或超時')
 
-  // 開始輪詢
-  await poll()
+  const videoUrl = result.videoUrl || result.output?.video_url
+  if (!videoUrl) throw new Error('AI 影片服務沒有回傳影片')
+  return {
+    videoUrl,
+    thumbnailUrl: result.thumbnailUrl || result.output?.thumbnail_url,
+    duration: result.duration || result.output?.duration || settings.duration,
+    fileSize: result.fileSize || result.output?.file_size,
+  }
+}
+
+// 上傳的檔案只在這次製作時使用，不存進影片庫
+function withoutFiles(settings: VideoSettings): VideoSettings {
+  const { referenceImages, customAudio, ...rest } = settings
+  return rest
 }
 
 export const useVideoStore = create<VideoStore>((set, get) => ({
@@ -128,13 +86,27 @@ export const useVideoStore = create<VideoStore>((set, get) => ({
   projects: [],
   selectedProject: null,
   isGenerating: false,
+  progress: null,
+  error: null,
   currentStep: 1,
+  draft: null,
 
-  // 操作實現
-  addProject: (project) => {
-    set((state) => ({
-      projects: [project, ...state.projects]
-    }))
+  loadLibrary: async () => {
+    try {
+      const stored = await loadProjects()
+      const projects = stored.map(({ videoBlob, ...project }) => ({
+        ...project,
+        videoUrl: videoBlob ? URL.createObjectURL(videoBlob) : project.videoUrl,
+      }))
+      const known = new Set(get().projects.map((project) => project.id))
+      set((state) => ({
+        projects: [...state.projects, ...projects.filter((project) => !known.has(project.id))]
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
+      }))
+    } catch (error) {
+      console.error('讀取影片庫失敗:', error)
+      set({ error: '讀不到之前的影片庫，這次做的影片請記得下載' })
+    }
   },
 
   updateProject: (id, updates) => {
@@ -149,112 +121,93 @@ export const useVideoStore = create<VideoStore>((set, get) => ({
   },
 
   deleteProject: (id) => {
+    const project = get().projects.find((item) => item.id === id)
+    if (project?.videoUrl?.startsWith('blob:')) URL.revokeObjectURL(project.videoUrl)
+    removeProject(id).catch((error) => console.error('刪除影片失敗:', error))
     set((state) => ({
-      projects: state.projects.filter(project => project.id !== id),
-      selectedProject: state.selectedProject?.id === id ? null : state.selectedProject
+      projects: state.projects.filter(item => item.id !== id),
+      selectedProject: state.selectedProject?.id === id ? null : state.selectedProject,
+      currentStep: state.selectedProject?.id === id && !state.isGenerating ? 1 : state.currentStep,
     }))
   },
 
   selectProject: (project) => {
-    set({ selectedProject: project })
-  },
-
-  setGenerating: (generating) => {
-    set({ isGenerating: generating })
+    // 製作中就留在進度畫面，不要讓人找不到取消按鈕
+    if (get().isGenerating) return
+    set({ selectedProject: project, currentStep: 3, error: null })
   },
 
   setCurrentStep: (step) => {
+    if (get().isGenerating) return
     set({ currentStep: step })
   },
 
-  // 生成新專案
-  generateProject: async (description, settings) => {
-    const { setGenerating, addProject, selectProject, setCurrentStep, updateProject } = get()
+  useExample: (description) => set({ draft: { description, keywords: [] } }),
 
-    // 開始生成
-    setGenerating(true)
-    setCurrentStep(2)
+  reuseProject: (project) => {
+    if (get().isGenerating) return
+    const { description, keywords, settings } = project
+    set({ draft: { description, keywords, settings }, currentStep: 1, error: null })
+  },
 
-    // 創建新專案
-    const newProject: VideoProject = {
-      id: Date.now().toString(),
-      name: `影片專案 ${Date.now()}`,
+  cancelGeneration: () => controller?.abort(),
+
+  generateProject: async (description, settings, keywords) => {
+    if (get().isGenerating) return
+    controller = new AbortController()
+    const { signal } = controller
+    set({
+      isGenerating: true, progress: null, error: null, currentStep: 2,
+      draft: { description, keywords, settings }, // 失敗或取消後表單內容還在
+    })
+
+    const base: VideoProject = {
+      id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+      name: projectName(description),
       description,
-      keywords: description.split(' ').slice(0, 5), // 簡單的關鍵詞提取
-      settings,
-      status: 'generating',
+      keywords,
+      settings: withoutFiles(settings),
+      status: 'completed',
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
     }
-
-    addProject(newProject)
-    selectProject(newProject)
 
     try {
-      // 調用 API 路由生成影片
-      console.log('調用 API 路由生成影片...')
-      const response = await fetch('/api/generate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          description,
-          settings
-        })
-      })
-
-      if (!response.ok) {
-        throw new Error(`API 錯誤: ${response.status}`)
-      }
-
-      const result = await response.json()
-      console.log('API 初始回應:', result)
-
-      // 檢查是否為異步處理
-      if (result.status === 'processing') {
-        console.log('檢測到異步處理，開始輪詢狀態...')
-
-        // 更新專案狀態
-        updateProject(newProject.id, {
-          status: 'generating',
-          // 可以添加 jobId 到專案中
-        })
-
-        // 輪詢狀態直到完成
-        await pollJobStatus(result.id, newProject.id, updateProject)
-      } else {
-        // 同步處理完成
-        const completedProject: VideoProject = {
-          ...newProject,
-          status: 'completed',
-          videoUrl: result.videoUrl || result.output?.video_url,
-          thumbnailUrl: result.thumbnailUrl || result.output?.thumbnail_url,
+      let project: VideoProject
+      let videoBlob: Blob | undefined
+      if (await generationMode(signal) === 'local') {
+        const result = await renderLocalVideo(description, settings, (progress) => set({ progress }), signal)
+        videoBlob = result.blob
+        project = {
+          ...base,
+          videoUrl: URL.createObjectURL(videoBlob),
+          thumbnailUrl: result.thumbnail,
+          mimeType: videoBlob.type,
           duration: settings.duration,
-          fileSize: result.fileSize || result.output?.file_size || 1024 * 1024 * 5,
-          updatedAt: new Date()
+          fileSize: videoBlob.size,
         }
-
-        updateProject(completedProject.id, completedProject)
-        setGenerating(false)
-        setCurrentStep(3)
+      } else {
+        project = { ...base, ...await generateRemotely(description, withoutFiles(settings), signal) }
       }
+
+      set((state) => ({
+        projects: [project, ...state.projects], selectedProject: project,
+        isGenerating: false, currentStep: 3, draft: null,
+      }))
+      const { videoUrl, ...rest } = project
+      await saveProject(videoBlob ? { ...rest, videoBlob } : project).catch((error) => {
+        console.error('儲存影片失敗:', error)
+        set({ error: '影片做好了，但瀏覽器空間不足或不允許儲存，重新整理後會消失，請先下載' })
+      })
     } catch (error) {
-      console.error('生成影片時發生錯誤:', error)
-
-      // 錯誤處理：更新專案狀態為失敗
-      const failedProject: VideoProject = {
-        ...newProject,
-        status: 'failed',
-        updatedAt: new Date()
-      }
-
-      updateProject(failedProject.id, failedProject)
-      setGenerating(false)
-      setCurrentStep(1) // 回到第一步
-
-      // 可以添加錯誤提示
-      alert('影片生成失敗，請重試')
+      const cancelled = signal.aborted || error instanceof RenderCancelled
+      if (!cancelled) console.error('生成影片時發生錯誤:', error)
+      set({
+        isGenerating: false, currentStep: 1,
+        error: cancelled ? null : `影片生成失敗：${error instanceof Error ? error.message : '請重試'}`,
+      })
+    } finally {
+      controller = null
     }
   }
-})) 
+}))

@@ -15,6 +15,7 @@ import {
   FileVideo
 } from 'lucide-react'
 import { VideoProject } from '@/types/video'
+import { downloadVideo, shareVideo } from '@/lib/download'
 
 interface ProjectLibraryProps {
   projects: VideoProject[]
@@ -32,6 +33,14 @@ export default function ProjectLibrary({
   const [searchTerm, setSearchTerm] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'generating' | 'failed'>('all')
+
+  const handle = (action: (project: VideoProject) => Promise<void>, project: VideoProject) => {
+    action(project).catch((error) => alert(error instanceof Error ? error.message : '發生錯誤，請稍後再試'))
+  }
+
+  const handleDelete = (project: VideoProject) => {
+    if (confirm(`要刪除「${project.name}」嗎？刪除後無法復原。`)) onDeleteProject(project.id)
+  }
 
   const filteredProjects = projects.filter(project => {
     const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -140,8 +149,8 @@ export default function ProjectLibrary({
               className="card text-center py-8"
             >
               <FileVideo className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-500 mb-2">還沒有影片專案</p>
-              <p className="text-sm text-gray-400">開始創建您的第一個 AI 影片吧！</p>
+              <p className="text-gray-500 mb-2">{projects.length ? '沒有符合條件的影片' : '還沒有影片專案'}</p>
+              {!projects.length && <p className="text-sm text-gray-400">開始創建您的第一個影片吧！</p>}
             </motion.div>
           ) : (
             filteredProjects.map((project) => (
@@ -196,7 +205,7 @@ export default function ProjectLibrary({
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              // 下載功能
+                              handle(downloadVideo, project)
                             }}
                             className="p-1 text-gray-400 hover:text-primary-600"
                           >
@@ -205,7 +214,7 @@ export default function ProjectLibrary({
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              // 分享功能
+                              handle(shareVideo, project)
                             }}
                             className="p-1 text-gray-400 hover:text-primary-600"
                           >
@@ -214,7 +223,7 @@ export default function ProjectLibrary({
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              onDeleteProject(project.id)
+                              handleDelete(project)
                             }}
                             className="p-1 text-gray-400 hover:text-red-600"
                           >
@@ -263,7 +272,7 @@ export default function ProjectLibrary({
                       <button
                         onClick={(e) => {
                           e.stopPropagation()
-                          // 下載功能
+                          handle(downloadVideo, project)
                         }}
                         className="p-2 text-gray-400 hover:text-primary-600 rounded"
                       >
@@ -272,7 +281,7 @@ export default function ProjectLibrary({
                       <button
                         onClick={(e) => {
                           e.stopPropagation()
-                          // 分享功能
+                          handle(shareVideo, project)
                         }}
                         className="p-2 text-gray-400 hover:text-primary-600 rounded"
                       >
@@ -281,7 +290,7 @@ export default function ProjectLibrary({
                       <button
                         onClick={(e) => {
                           e.stopPropagation()
-                          onDeleteProject(project.id)
+                          handleDelete(project)
                         }}
                         className="p-2 text-gray-400 hover:text-red-600 rounded"
                       >
@@ -301,7 +310,7 @@ export default function ProjectLibrary({
         <div className="card">
           <div className="flex items-center justify-between text-sm text-gray-600">
             <span>共 {projects.length} 個專案</span>
-            <span>已使用 {projects.filter(p => p.status === 'completed').length} 個</span>
+            <span>存在這個瀏覽器裡</span>
           </div>
         </div>
       )}
