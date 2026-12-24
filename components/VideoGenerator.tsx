@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { 
   Play, 
@@ -45,15 +45,19 @@ export default function VideoGenerator() {
   }>({ images: [] })
 
   // 點範例、「修改後重做」，或製作失敗退回時，把內容帶回表單
-  useEffect(() => {
-    if (!draft) return
-    setDescription(draft.description)
-    if (!draft.settings) return // 範例只換文字，設定照舊
-    const { referenceImages, customAudio, ...rest } = draft.settings
-    setKeywords(draft.keywords.join('、'))
-    setSettings(rest)
-    setUploadedFiles({ audio: customAudio, images: referenceImages ?? [] })
-  }, [draft])
+  const [appliedDraft, setAppliedDraft] = useState<typeof draft>(null)
+  if (draft !== appliedDraft) {
+    setAppliedDraft(draft)
+    if (draft) {
+      setDescription(draft.description)
+      if (draft.settings) { // 範例只換文字，設定照舊
+        const { referenceImages, customAudio, ...rest } = draft.settings
+        setKeywords(draft.keywords.join('、'))
+        setSettings(rest)
+        setUploadedFiles({ audio: customAudio, images: referenceImages ?? [] })
+      }
+    }
+  }
 
   const handleFileUpload = (files: FileList, type: 'audio' | 'images') => {
     if (type === 'audio') {
