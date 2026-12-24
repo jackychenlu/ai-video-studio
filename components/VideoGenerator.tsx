@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { 
   Play, 
@@ -15,9 +15,10 @@ import {
 } from 'lucide-react'
 import { VideoSettings } from '@/types/video'
 import { useVideoStore } from '@/store/videoStore'
+import { buildScenes } from '@/lib/storyboard'
 
 export default function VideoGenerator() {
-  const { generateProject, isGenerating } = useVideoStore()
+  const { generateProject, isGenerating, draft } = useVideoStore()
   const [activeTab, setActiveTab] = useState('basic')
   const [description, setDescription] = useState('')
   const [keywords, setKeywords] = useState('')
@@ -43,6 +44,17 @@ export default function VideoGenerator() {
     images: File[]
   }>({ images: [] })
 
+  // 點範例、「修改後重做」，或製作失敗退回時，把內容帶回表單
+  useEffect(() => {
+    if (!draft) return
+    setDescription(draft.description)
+    if (!draft.settings) return // 範例只換文字，設定照舊
+    const { referenceImages, customAudio, ...rest } = draft.settings
+    setKeywords(draft.keywords.join('、'))
+    setSettings(rest)
+    setUploadedFiles({ audio: customAudio, images: referenceImages ?? [] })
+  }, [draft])
+
   const handleFileUpload = (files: FileList, type: 'audio' | 'images') => {
     if (type === 'audio') {
       setUploadedFiles(prev => ({ ...prev, audio: files[0] }))
@@ -67,12 +79,11 @@ export default function VideoGenerator() {
 
   const handleGenerate = async () => {
     if (!description.trim()) return
-    
-    try {
-      await generateProject(description, settings)
-    } catch (error) {
-      console.error('生成影片時發生錯誤:', error)
-    }
+    await generateProject(
+      description,
+      { ...settings, customAudio: uploadedFiles.audio, referenceImages: uploadedFiles.images },
+      keywords.split(/[、,，\s]+/).filter(Boolean)
+    )
   }
 
   const tabs = [
@@ -102,7 +113,7 @@ export default function VideoGenerator() {
               disabled={isGenerating}
             />
             <p className="text-sm text-gray-500 mt-1">
-              建議字數：50-500 字
+              每句話會變成一個場景{description.trim() && `，目前會有 ${buildScenes(description, settings.duration).length} 個`}。沒有設定 AI 影片服務時，影片直接在你的瀏覽器裡製作。
             </p>
           </div>
 
@@ -375,6 +386,7 @@ export default function VideoGenerator() {
                   <label htmlFor="narration" className="text-sm font-medium text-gray-700">
                     啟用 AI 旁白
                   </label>
+                  <span className="text-xs text-gray-500">在瀏覽器裡製作時沒有語音，這段文字會改當字幕</span>
                 </div>
 
                 {settings.narration.enabled && (
@@ -451,7 +463,7 @@ export default function VideoGenerator() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  上傳參考圖片
+                  上傳圖片（依序當作各場景的畫面）
                 </label>
                 <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
                   <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
