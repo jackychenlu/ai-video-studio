@@ -43,6 +43,8 @@ export interface VideoProject {
 
     // 生成的影片
     videoUrl?: string
+    mimeType?: string
+    error?: string
     thumbnailUrl?: string
     duration?: number
     fileSize?: number

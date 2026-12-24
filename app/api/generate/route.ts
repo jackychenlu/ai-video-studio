@@ -4,6 +4,13 @@ import { NextRequest, NextResponse } from 'next/server'
 const AI_VIDEO_API_URL = process.env.AI_VIDEO_API_URL || 'https://api.runwayml.com/v1/video/generate'
 const AI_VIDEO_API_KEY = process.env.AI_VIDEO_API_KEY
 
+// 檢查 API 金鑰是否有效（不是預設值）
+function hasValidAPIKey(): boolean {
+    return Boolean(AI_VIDEO_API_KEY) &&
+        AI_VIDEO_API_KEY !== 'your_api_key_here' &&
+        AI_VIDEO_API_KEY !== 'test_key_for_development'
+}
+
 // 模擬的影片生成任務存儲
 const mockJobs = new Map()
 
@@ -18,12 +25,7 @@ export async function POST(request: NextRequest) {
             AI_VIDEO_API_URL: AI_VIDEO_API_URL
         });
 
-        // 檢查 API 金鑰是否有效（不是預設值）
-        const hasValidAPIKey = AI_VIDEO_API_KEY &&
-            AI_VIDEO_API_KEY !== 'your_api_key_here' &&
-            AI_VIDEO_API_KEY !== 'test_key_for_development'
-
-        if (!hasValidAPIKey) {
+        if (!hasValidAPIKey()) {
             console.warn('AI_VIDEO_API_KEY 未設定或無效，使用模擬模式')
             return await handleMockGeneration(description, settings)
         }
@@ -78,16 +80,10 @@ export async function POST(request: NextRequest) {
     } catch (error) {
         console.error('影片生成錯誤:', error)
 
-        // 如果 AI API 失敗，回退到模擬模式
-        if (AI_VIDEO_API_KEY && AI_VIDEO_API_KEY !== 'your_api_key_here') {
-            console.log('AI API 失敗，回退到模擬模式')
-            // 從錯誤中提取參數或使用預設值
-            return await handleMockGeneration('影片生成失敗', { duration: 30 })
-        }
-
+        // 直接回報失敗；拿範例影片充當結果只會讓人以為生成成功
         return NextResponse.json(
-            { error: '影片生成失敗' },
-            { status: 500 }
+            { error: hasValidAPIKey() ? 'AI 影片服務沒有回應或拒絕了請求' : '影片生成失敗' },
+            { status: hasValidAPIKey() ? 502 : 500 }
         )
     }
 }
@@ -149,11 +145,9 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const jobId = searchParams.get('id')
 
+    // 沒有指定任務時回報目前的模式：api 呼叫外部服務，local 在瀏覽器裡製作
     if (!jobId) {
-        return NextResponse.json(
-            { error: '缺少任務 ID' },
-            { status: 400 }
-        )
+        return NextResponse.json({ mode: hasValidAPIKey() ? 'api' : 'local' })
     }
 
     const job = mockJobs.get(jobId)
