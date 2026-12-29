@@ -104,7 +104,7 @@ cp env.example .env.local    # 不要 commit .env.local
 | :-- | :-- |
 | `AI_VIDEO_API_KEY` | 填了之後改呼叫外部影片服務 |
 | `AI_VIDEO_API_URL` | 服務的網址，請和 key 一起填 |
-| `TTS_API_KEY`、`TTS_API_URL` | 語音服務的 key 和網址 |
+| `TTS_API_KEY`、`TTS_API_URL` | 語音服務的 key 和網址，給 `/api/tts` 用。目前的畫面還不會呼叫它 |
 
 這條路徑還沒有拿真的服務試過。金鑰的注意事項在 [SECURITY.md](SECURITY.md)。
 
