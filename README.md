@@ -10,6 +10,8 @@
   <img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-30363d?style=for-the-badge" alt="授權: MIT">
 </p>
 
+<h3><a href="README.en.md">English</a> | 繁體中文</h3>
+
 打幾句話，在瀏覽器裡做成<b>有畫面、字幕和配樂</b>的分鏡影片，可以下載。
 
 <br>
@@ -21,11 +23,9 @@
 > [!IMPORTANT]
 > **這是原型。** 沒有設定 AI 影片服務時，做出來的是**動態分鏡影片**（場景動畫、字幕、合成配樂），不是 AI 生成的畫面。還沒有接過真的 AI 影片服務，請勿當成可上線的服務。
 
-> English summary: A Next.js/React prototype for text-to-video. Without an API key it renders a real, downloadable storyboard video in the browser (animated scenes or your own images, captions, synthesized music) using WebCodecs. No AI generation service has been verified yet. Dev/start bind to 127.0.0.1 by default.
-
 ## 功能特色 🎯
 
-- [x] **文字變影片**：描述裡的每句話會變成一個場景，依設定的時長分配時間
+- [x] **文字變影片**：描述裡的每句話會變成一個場景，依設定的時長分配時間。句子少而時間長時，逗號也會換場景；句子太多時，會把短的合併
 - [x] **不需要 API key**，影片直接在你的瀏覽器裡做
 - [x] **畫面**：7 種視覺風格、5 種色彩氛圍、7 種鏡頭運動；也可以用自己的圖片當背景
 - [x] **聲音**：5 種程式合成的配樂，或上傳自己的音訊
